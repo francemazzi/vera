@@ -1,8 +1,24 @@
 import { z } from "zod";
 
-export const UtcDateTimeSchema = z.iso
+const secondsRequiredUtc = z.iso
   .datetime({ local: false, offset: false })
   .refine((value) => value.endsWith("Z"), { message: "Date-time must use UTC (Z)" });
+
+/** Minute precision (`YYYY-MM-DDTHH:mmZ`). Zod 4.6 requires seconds on Zulu values. */
+const minutePrecisionUtc = /^(\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d)Z$/u;
+
+/**
+ * UTC instant. Accepts RFC 3339 with seconds and the minute-precision form
+ * `YYYY-MM-DDTHH:mmZ`, which is compared as if the seconds were `00`.
+ */
+export const UtcDateTimeSchema = z.string().superRefine((value, context) => {
+  const candidate = minutePrecisionUtc.test(value) ? `${value.slice(0, -1)}:00Z` : value;
+  if (secondsRequiredUtc.safeParse(candidate).success) return;
+  context.addIssue({
+    code: "custom",
+    message: "Date-time must use UTC (Z)",
+  });
+});
 
 export type UtcDateTime = z.infer<typeof UtcDateTimeSchema>;
 
