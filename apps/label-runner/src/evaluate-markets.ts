@@ -5,6 +5,22 @@ import type { RunnerEvaluation } from "./contracts.js";
 
 const RANK = { NOT_APPLICABLE: 0, PASS: 1, REVIEW: 2, FAIL: 3 } as const;
 
+/** Drops artwork boxes outside the product's pages, which the backend rejects as cross-product evidence. */
+function withProductPageBoxes(
+  evaluation: RunnerEvaluation,
+  pages: readonly number[] | undefined,
+): RunnerEvaluation {
+  if (!pages) return evaluation;
+  return {
+    ...evaluation,
+    controls: evaluation.controls.map((control) => {
+      if (!control.boundingBox || pages.includes(control.boundingBox.page)) return control;
+      const { boundingBox: _boundingBox, observedText: _observedText, ...rest } = control;
+      return rest;
+    }),
+  };
+}
+
 /** Evaluates destinations independently so one country's evidence cannot justify another. */
 export async function evaluateMarkets(
   evaluator: LabelEvaluator,
@@ -43,7 +59,11 @@ export async function evaluateMarkets(
         sourceSnapshot: input.sources.sourceSnapshot,
       },
     });
-    return { market: market.countryCode, productId: product?.id, evaluation };
+    return {
+      market: market.countryCode,
+      productId: product?.id,
+      evaluation: withProductPageBoxes(evaluation, product?.pages),
+    };
   });
   const first: RunnerEvaluation = results[0]!.evaluation;
   const sum = (

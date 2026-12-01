@@ -96,4 +96,79 @@ describe("independent product and destination evaluation", () => {
       }
     }
   });
+
+  it("drops artwork boxes that point outside the evaluated product's pages", async () => {
+    const template = {
+      ...preliminaryTemplate,
+      version: "3" as const,
+      promptVersion: "label-evaluation-v5" as const,
+    };
+    const product = {
+      id: "sku-1",
+      name: "Product 1",
+      category: "coffee" as const,
+      pages: [4, 5],
+      facts: [],
+    };
+    const evaluate = vi.fn<LabelEvaluator["evaluate"]>(
+      async (): Promise<RunnerEvaluation> => ({
+        provider: "openrouter",
+        model: "google/gemini-2.5-flash",
+        promptVersion: "label-evaluation-v5",
+        rulePackVersion: "global-food-label-preliminary-v1@3",
+        sourceSnapshot: "a".repeat(64),
+        usage: {
+          inputTokens: 1,
+          outputTokens: 1,
+          totalTokens: 2,
+          estimatedCostUsd: 0,
+          latencyMs: 1,
+        },
+        controls: template.controls.map(({ fieldCode }, index) => ({
+          fieldCode,
+          outcome: "FAIL",
+          consultantStatus: "NON_CONFORME",
+          confidence: 0.5,
+          rationale: "Observed issue",
+          citations: [],
+          boundingBox: { page: index === 0 ? 5 : 1, ymin: 0, xmin: 0, ymax: 10, xmax: 10 },
+        })),
+      }),
+    );
+    const result = await evaluateMarkets(
+      { evaluate },
+      {
+        template,
+        productFacts: { products: [product] },
+        countryCodes: ["IT"],
+        productCategory: "coffee",
+        pages: [1, 4, 5].map((page) => ({ page, bytes: new Uint8Array([1]) })),
+        regulatoryScope: {
+          regulatoryAreas: ["EU"],
+          jurisdictions: ["IT"],
+          language: "it",
+          evaluationDate: "2026-12-01T00:00:00.000Z",
+          marketScopes: [
+            {
+              countryCode: "IT",
+              jurisdictions: ["IT"],
+              language: "it",
+              evaluationDate: "2026-12-01T00:00:00.000Z",
+            },
+          ],
+        },
+        sources: {
+          sourceSnapshot: "a".repeat(64),
+          controls: template.controls.map(({ fieldCode }) => ({ fieldCode, citations: [] })),
+        },
+      },
+    );
+    const [first, ...others] = result.controls;
+    expect(first!.marketFeedback![0]!.boundingBox?.page).toBe(5);
+    for (const control of others) {
+      expect(control.boundingBox).toBeUndefined();
+      expect(control.marketFeedback![0]!.boundingBox).toBeUndefined();
+      expect(control.outcome).toBe("FAIL");
+    }
+  });
 });
