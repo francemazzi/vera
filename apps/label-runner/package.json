@@ -17,7 +17,7 @@
     "archive:preliminary-sources": "node dist/import-preliminary-sources.js"
   },
   "dependencies": {
-    "@google-cloud/storage": "7.19.0",
+    "@google-cloud/storage": "9.0.0",
     "@vera/contracts": "workspace:*",
     "@vera/rag": "workspace:*",
     "fastify": "catalog:",
